@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
+<title>Acceso privado</title>
+<link rel="icon" href="h.png">
+<link rel="stylesheet" href="estilo.css?v=20261207181330">
+</head>
+<body>
+<main id="acceso" class="acceso">
+  <form id="form" class="caja" autocomplete="on" novalidate>
+    <img class="halcon" src="h.png" alt="" width="334" height="360">
+    <h1>Zona privada</h1>
+    <p class="sub">Solo para el grupo</p>
+    <label for="usuario">Usuario</label>
+    <input id="usuario" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <label for="clave">Contraseña</label>
+    <div class="campo">
+      <input id="clave" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <button type="button" id="ver" class="ver" aria-label="Mostrar la contraseña" aria-pressed="false">Ver</button>
+    </div>
+    <label class="recordar"><input type="checkbox" id="recordar" checked> Recordarme en este dispositivo</label>
+    <button type="submit" id="entrar" class="boton rojo">Entrar</button>
+    <p id="error" class="error" role="alert" aria-live="assertive"></p>
+  </form>
+  <noscript><p class="error">Esta página necesita JavaScript.</p></noscript>
+</main>
+
+<div id="galeria" hidden>
+  <header class="cabecera">
+    <div class="marca"><img src="h.png" alt="" width="334" height="360"><span id="titulo"></span></div>
+    <button type="button" id="salir" class="boton fino">Salir</button>
+  </header>
+  <nav id="nav" class="nav" aria-label="Secciones"></nav>
+  <div id="secciones"></div>
+  <footer class="pie"><span id="generado"></span></footer>
+</div>
+
+<div id="visor" class="capa" hidden role="dialog" aria-modal="true" aria-label="Foto">
+  <div class="barra">
+    <span id="v-cuenta" class="cuenta"></span>
+    <span id="v-titulo" class="v-titulo"></span>
+    <button type="button" id="v-bajar" class="boton fino">Descargar</button>
+    <button type="button" id="v-cerrar" class="icono" aria-label="Cerrar">&#10005;</button>
+  </div>
+  <div id="v-lienzo" class="lienzo">
+    <img id="v-img" alt="">
+    <div id="v-carga" class="girando" hidden></div>
+  </div>
+  <button type="button" id="v-ant" class="flecha izq" aria-label="Anterior">&#10094;</button>
+  <button type="button" id="v-sig" class="flecha der" aria-label="Siguiente">&#10095;</button>
+</div>
+
+<div id="cine" class="capa" hidden role="dialog" aria-modal="true" aria-label="Vídeo">
+  <div class="barra">
+    <span id="c-titulo" class="v-titulo"></span>
+    <button type="button" id="c-bajar" class="boton fino" hidden>Descargar</button>
+    <button type="button" id="c-cerrar" class="icono" aria-label="Cerrar">&#10005;</button>
+  </div>
+  <div class="lienzo">
+    <div id="c-carga" class="cargando">
+      <p id="c-texto">Cargando… 0 %</p>
+      <div class="progreso"><div id="c-barra"></div></div>
+      <p class="nota">El vídeo se descarga entero antes de empezar. Mejor con wifi.</p>
+    </div>
+    <video id="c-video" controls playsinline hidden></video>
+  </div>
+</div>
+
+<div id="aviso" class="aviso" hidden role="status" aria-live="polite"></div>
+<script src="app.js?v=20261207181330"></script>
+</body>
+</html>
