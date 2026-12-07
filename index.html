@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="dark">
 <title>Acceso privado</title>
 <link rel="icon" href="h.png">
-<link rel="stylesheet" href="estilo.css?v=20261207184203">
+<link rel="stylesheet" href="estilo.css?v=20261207221549">
 </head>
 <body>
 <main id="acceso" class="acceso">
@@ -36,6 +36,21 @@
     <div class="marca"><img src="h.png" alt="" width="334" height="360"><span id="titulo"></span></div>
     <button type="button" id="salir" class="boton fino">Salir</button>
   </header>
+  <section id="portada" class="portada" hidden aria-label="Lo mejor, en vídeo">
+    <div class="p-marco">
+      <img id="p-cartel" alt="">
+      <video id="p-video" muted loop playsinline preload="auto"></video>
+      <div id="p-botones" class="p-botones" hidden>
+        <button type="button" id="p-sonido" class="boton fino" aria-pressed="false">Activar sonido</button>
+        <button type="button" id="p-completa" class="boton fino">Pantalla completa</button>
+      </div>
+    </div>
+  </section>
+  <div id="destacados" class="videos destacados" hidden></div>
+  <div class="acciones">
+    <button type="button" id="b-todo" class="boton rojo">Descargar todo (ZIP)</button>
+    <button type="button" id="b-elegir" class="boton fino">Seleccionar</button>
+  </div>
   <nav id="nav" class="nav" aria-label="Secciones"></nav>
   <div id="secciones"></div>
   <footer class="pie"><span id="generado"></span></footer>
@@ -72,7 +87,24 @@
   </div>
 </div>
 
+<div id="hoja" class="hoja" hidden role="dialog" aria-modal="true" aria-labelledby="h-tit">
+  <div class="hoja-caja">
+    <h2 id="h-tit">Descargar todo</h2>
+    <p id="h-res"></p>
+    <label class="opcion" id="h-vid-l"><input type="checkbox" id="h-vid"> <span id="h-vid-t"></span></label>
+    <p id="h-nota" class="nota"></p>
+    <div id="h-partes" class="h-partes"></div>
+    <button type="button" id="h-cerrar" class="boton fino">Cerrar</button>
+  </div>
+</div>
+
+<div id="barra-sel" class="barra-sel" hidden role="region" aria-label="Selección">
+  <span id="s-cuenta" aria-live="polite"></span>
+  <button type="button" id="s-bajar" class="boton rojo">Descargar seleccionadas (ZIP)</button>
+  <button type="button" id="s-cancelar" class="boton fino">Cancelar</button>
+</div>
+
 <div id="aviso" class="aviso" hidden role="status" aria-live="polite"></div>
-<script src="app.js?v=20261207184203"></script>
+<script src="app.js?v=20261207221549"></script>
 </body>
 </html>

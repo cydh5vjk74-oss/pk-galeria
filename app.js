@@ -162,7 +162,7 @@
       });
       nav.appendChild(chip);
 
-      const s = el('section', 'seccion'); s.id = 's-' + sec.id;
+      const s = el('section', 'seccion' + (sec.destacada ? ' destacada' : '')); s.id = 's-' + sec.id;
       const cab = el('div', 'sec-cab');
       const h = el('h2', null, sec.titulo);
       const n = sec.elementos.length;
@@ -174,13 +174,26 @@
         const zip = el('button', 'boton fino', 'Descargar todas (ZIP · ' + tam(total) + ')');
         zip.type = 'button';
         zip.addEventListener('click', () => bajarZip(sec, zip));
-        cab.appendChild(zip);
+        const botones = el('div', 'sec-botones');
+        botones.appendChild(zip);
+        sec._boton = el('button', 'boton fino', 'Seleccionar');
+        sec._boton.type = 'button';
+        sec._boton.addEventListener('click', () => botonSeccion(sec));
+        botones.appendChild(sec._boton);
+        cab.appendChild(botones);
         const rej = el('div', 'rejilla');
+        sec._minis = [];
         sec.elementos.forEach((e, i) => {
           const b = el('button', 'mini'); b.type = 'button';
-          b.setAttribute('aria-label', 'Abrir foto ' + e.t);
+          b.setAttribute('aria-label', 'Foto ' + e.t);
           b.appendChild(perezosa(e.m.f, e.m.w, e.m.h));
-          b.addEventListener('click', () => abrirVisor(sec, i));
+          b.appendChild(el('span', 'casilla'));
+          b.addEventListener('click', () => {
+            if (b._larga) { b._larga = false; return; }
+            if (eligiendo) { alternar(sec, i); pintaSel(); } else abrirVisor(sec, i);
+          });
+          pulsacionLarga(b, sec, i);
+          sec._minis.push(b);
           rej.appendChild(b);
         });
         s.appendChild(rej);
@@ -193,6 +206,11 @@
     }
     $('#acceso').hidden = true;
     $('#galeria').hidden = false;
+    pintarPortada();
+    const dest = $('#destacados');
+    dest.textContent = '';
+    for (const sec of indice.secciones) if (sec.tipo === 'videos') for (const v of sec.elementos) if (v.arriba) dest.appendChild(tarjetaVideo(v));
+    dest.hidden = !dest.children.length;
     window.scrollTo(0, 0);
   }
 
@@ -263,60 +281,229 @@
     lienzo.addEventListener('click', (ev) => { if (ev.target === lienzo) history.back(); });
   }
 
-  // ------------------------------------------------------------ ZIP (sin comprimir)
+  // ------------------------------------------------------------ ZIP (sin comprimir, por piezas)
   const TABLA = (() => {
     const t = new Uint32Array(256);
     for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
     return t;
   })();
-  function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = TABLA[(c ^ u[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-  function hacerZip(ficheros) {
-    const partes = [], central = [], cod = new TextEncoder();
-    const d = new Date();
-    const hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
-    const fecha = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
-    let pos = 0;
-    for (const f of ficheros) {
-      const nombre = cod.encode(f.nombre), crc = crc32(f.datos), n = f.datos.length;
+  function crcMas(c, u) { for (let i = 0; i < u.length; i++) c = TABLA[(c ^ u[i]) & 0xFF] ^ (c >>> 8); return c; }
+  class Zip {
+    constructor() {
+      this.partes = []; this.central = []; this.pos = 0; this.n = 0;
+      const d = new Date();
+      this.hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+      this.fecha = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    }
+    mete(nombre, piezas) {   // piezas: lista de ArrayBuffer; se pasan a Blob y se sueltan de la memoria
+      const nb = new TextEncoder().encode(nombre);
+      let crc = 0xFFFFFFFF, n = 0;
+      for (const p of piezas) { const u = new Uint8Array(p); crc = crcMas(crc, u); n += u.length; }
+      crc = (crc ^ 0xFFFFFFFF) >>> 0;
       const loc = new DataView(new ArrayBuffer(30));
       loc.setUint32(0, 0x04034b50, true); loc.setUint16(4, 20, true); loc.setUint16(6, 0x0800, true);
-      loc.setUint16(8, 0, true); loc.setUint16(10, hora, true); loc.setUint16(12, fecha, true);
+      loc.setUint16(10, this.hora, true); loc.setUint16(12, this.fecha, true);
       loc.setUint32(14, crc, true); loc.setUint32(18, n, true); loc.setUint32(22, n, true);
-      loc.setUint16(26, nombre.length, true); loc.setUint16(28, 0, true);
-      partes.push(loc.buffer, nombre, f.datos);
+      loc.setUint16(26, nb.length, true);
       const cen = new DataView(new ArrayBuffer(46));
       cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
-      cen.setUint16(10, 0, true); cen.setUint16(12, hora, true); cen.setUint16(14, fecha, true);
+      cen.setUint16(12, this.hora, true); cen.setUint16(14, this.fecha, true);
       cen.setUint32(16, crc, true); cen.setUint32(20, n, true); cen.setUint32(24, n, true);
-      cen.setUint16(28, nombre.length, true); cen.setUint32(42, pos, true);
-      central.push(cen.buffer, nombre);
-      pos += 30 + nombre.length + n;
+      cen.setUint16(28, nb.length, true); cen.setUint32(42, this.pos, true);
+      this.partes.push(new Blob([loc.buffer, nb, ...piezas]));
+      this.central.push(cen.buffer, nb);
+      this.pos += 30 + nb.length + n; this.n++;
     }
-    const tamCentral = central.reduce((a, p) => a + p.byteLength, 0);
-    const fin = new DataView(new ArrayBuffer(22));
-    fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, ficheros.length, true); fin.setUint16(10, ficheros.length, true);
-    fin.setUint32(12, tamCentral, true); fin.setUint32(16, pos, true);
-    return new Blob([...partes, ...central, fin.buffer], { type: 'application/zip' });
+    cierra() {
+      const tamCentral = this.central.reduce((a, p) => a + p.byteLength, 0);
+      const fin = new DataView(new ArrayBuffer(22));
+      fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, this.n, true); fin.setUint16(10, this.n, true);
+      fin.setUint32(12, tamCentral, true); fin.setUint32(16, this.pos, true);
+      return new Blob([...this.partes, ...this.central, fin.buffer], { type: 'application/zip' });
+    }
   }
-  async function bajarZip(sec, boton) {
+  const limpio = (t) => t.replace(/[\\/:*?"<>|]+/g, '-').trim();
+  const entradaFoto = (sec, e, conCarpeta) => ({
+    nombre: (conCarpeta ? limpio(sec.titulo) + '/' : '') + e.n, b: e.v.b,
+    piezas: async () => [await claro(e.v.f)],
+  });
+  const entradaVideo = (sec, v) => {
+    const c = v.calidades[v.calidades.length - 1];
+    return {
+      nombre: limpio(sec.titulo) + '/' + v.n + '-' + c.alto + 'p.mp4', b: c.b, grande: true,
+      piezas: async () => {
+        const p = new Array(c.trozos.length);
+        let sig = 0;
+        const obrero = async () => { while (sig < p.length) { const k = sig++; p[k] = await claro(c.trozos[k]); } };
+        await Promise.all([obrero(), obrero(), obrero()]);
+        return p;
+      },
+    };
+  };
+  // Baja y descifra en orden (con dos fotos por adelantado) y va cerrando cada fichero en el ZIP.
+  async function empaquetar(entradas, nombreZip, progreso) {
+    const zip = new Zip(), n = entradas.length, total = entradas.reduce((a, e) => a + e.b, 0) || 1;
+    const cola = new Map();
+    const pide = (i) => { if (i < n && !cola.has(i)) { const p = entradas[i].piezas(); p.catch(() => {}); cola.set(i, p); } };
+    let hecho = 0;
+    for (let i = 0; i < n; i++) {
+      pide(i);
+      if (!entradas[i].grande) for (let k = 1; k <= 2; k++) if (i + k < n && !entradas[i + k].grande) pide(i + k);
+      const piezas = await cola.get(i);
+      cola.delete(i);
+      zip.mete(entradas[i].nombre, piezas);
+      hecho += entradas[i].b;
+      progreso(Math.min(99, Math.round(hecho * 100 / total)));
+    }
+    guardar(zip.cierra(), nombreZip);
+  }
+  async function conBoton(boton, tarea) {
     const texto = boton.textContent;
     boton.disabled = true;
-    try {
-      const ficheros = [], n = sec.elementos.length;
-      let hechos = 0, sig = 0;
-      const obrero = async () => {
-        while (sig < n) {
-          const k = sig++, e = sec.elementos[k];
-          ficheros[k] = { nombre: e.n, datos: new Uint8Array(await claro(e.v.f)) };
-          boton.textContent = 'Preparando… ' + (++hechos) + ' / ' + n;
-        }
-      };
-      await Promise.all([obrero(), obrero(), obrero()]);
-      guardar(hacerZip(ficheros), (indice.titulo + '-' + sec.id).toLowerCase() + '.zip');
-    } catch (e) {
-      aviso('No se pudo preparar el ZIP. Vuelve a probar.');
-    }
+    let bien = true;
+    try { await tarea((p) => { boton.textContent = 'Preparando… ' + p + ' %'; }); }
+    catch (e) { bien = false; aviso('No se pudo preparar la descarga. Vuelve a probar.'); }
     boton.disabled = false; boton.textContent = texto;
+    return bien;
+  }
+  const bajarZip = (sec, boton) => conBoton(boton, (prog) =>
+    empaquetar(sec.elementos.map((e) => entradaFoto(sec, e, false)), (indice.titulo + '-' + sec.id).toLowerCase() + '.zip', prog));
+
+  // ------------------------------------------------------------ descargar todo
+  // En el móvil un ZIP enorme no cabe: se parte en trozos y cada uno se baja con su botón.
+  const LIMITE_ZIP = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900) ? 250e6 : 1500e6;
+  function trocear(entradas) {
+    const partes = []; let act = [], suma = 0;
+    for (const e of entradas) {
+      if (act.length && suma + e.b > LIMITE_ZIP) { partes.push(act); act = []; suma = 0; }
+      act.push(e); suma += e.b;
+    }
+    if (act.length) partes.push(act);
+    return partes;
+  }
+  const peso = (l) => l.reduce((a, e) => a + e.b, 0);
+  function pintarHoja() {
+    const fotos = [], vids = [];
+    let nSec = 0;
+    for (const s of indice.secciones) {
+      if (s.destacada) continue;
+      if (s.tipo === 'fotos') { nSec++; for (const e of s.elementos) fotos.push(entradaFoto(s, e, true)); }
+      else for (const v of s.elementos) vids.push(entradaVideo(s, v));
+    }
+    $('#h-res').textContent = fotos.length + ' fotos de ' + nSec + (nSec === 1 ? ' sección' : ' secciones') + ' · ' + tam(peso(fotos));
+    $('#h-vid-l').hidden = !vids.length;
+    $('#h-vid-t').textContent = 'Incluir ' + (vids.length === 1 ? 'el vídeo' : 'los ' + vids.length + ' vídeos') + ' en HD (+' + tam(peso(vids)) + ')';
+    const con = vids.length && $('#h-vid').checked;
+    const partes = trocear(con ? fotos.concat(vids) : fotos);
+    const N = partes.length;
+    $('#h-nota').textContent = N > 1
+      ? 'Es mucho para un solo ZIP en este dispositivo: va en ' + N + ' partes. Pulsa una, espera a que baje y sigue con la siguiente.'
+      : (con ? 'Son ' + tam(peso(partes[0])) + ': mejor con wifi.' : '');
+    const cont = $('#h-partes');
+    cont.textContent = '';
+    partes.forEach((lista, i) => {
+      const b = el('button', 'boton rojo', (N > 1 ? 'Parte ' + (i + 1) + ' de ' + N : 'Descargar') + ' (ZIP · ' + tam(peso(lista)) + ')');
+      b.type = 'button';
+      b.addEventListener('click', async () => {
+        const otros = [...cont.querySelectorAll('button')].filter((x) => x !== b);
+        otros.forEach((x) => { x.disabled = true; });
+        $('#h-vid').disabled = true;
+        const nombre = indice.titulo.toLowerCase() + '-todo' + (N > 1 ? '-parte' + (i + 1) + 'de' + N : '') + '.zip';
+        const bien = await conBoton(b, (prog) => empaquetar(lista, nombre, prog));
+        if (bien) { b.textContent = 'Hecho · ' + b.textContent; b.classList.replace('rojo', 'fino'); }
+        otros.forEach((x) => { x.disabled = false; });
+        $('#h-vid').disabled = false;
+      });
+      cont.appendChild(b);
+    });
+  }
+  function abrirHoja() {
+    $('#h-vid').checked = false;
+    pintarHoja();
+    $('#hoja').hidden = false;
+    document.documentElement.classList.add('fijo');
+    history.pushState({ capa: 'hoja' }, '');
+  }
+  function cerrarHoja() {
+    $('#hoja').hidden = true;
+    document.documentElement.classList.remove('fijo');
+  }
+
+  // ------------------------------------------------------------ selección múltiple
+  const sel = new Map();     // «sección|i» -> { sec, i }
+  let eligiendo = false;
+  function pintaSel() {
+    const n = sel.size;
+    $('#s-cuenta').textContent = n === 1 ? '1 seleccionada' : n + ' seleccionadas';
+    $('#s-bajar').disabled = !n;
+    $('#s-bajar').textContent = n === 1 ? 'Descargar foto' : 'Descargar seleccionadas (ZIP)';
+    $('#b-elegir').textContent = eligiendo ? 'Cancelar selección' : 'Seleccionar';
+    for (const s of indice.secciones) {
+      if (!s._boton) continue;
+      const todas = s.elementos.every((_, i) => sel.has(s.id + '|' + i));
+      s._boton.textContent = !eligiendo ? 'Seleccionar' : (todas ? 'Quitar todas' : 'Seleccionar todas');
+    }
+  }
+  function modoElegir(si) {
+    eligiendo = si;
+    document.documentElement.classList.toggle('eligiendo', si);
+    if (!si) {
+      sel.clear();
+      document.querySelectorAll('.mini.elegida').forEach((b) => { b.classList.remove('elegida'); b.removeAttribute('aria-pressed'); });
+    }
+    $('#barra-sel').hidden = !si;
+    pintaSel();
+  }
+  function alternar(sec, i, pon) {
+    const k = sec.id + '|' + i, b = sec._minis[i];
+    if (pon === undefined) pon = !sel.has(k);
+    if (pon) sel.set(k, { sec, i }); else sel.delete(k);
+    b.classList.toggle('elegida', pon);
+    b.setAttribute('aria-pressed', String(pon));
+  }
+  function botonSeccion(sec) {
+    if (!eligiendo) { modoElegir(true); return; }
+    const todas = sec.elementos.every((_, i) => sel.has(sec.id + '|' + i));
+    sec.elementos.forEach((_, i) => alternar(sec, i, !todas));
+    pintaSel();
+  }
+  function pulsacionLarga(b, sec, i) {
+    let t = 0, x = 0, y = 0;
+    const fuera = () => { clearTimeout(t); t = 0; };
+    b.addEventListener('touchstart', (ev) => {
+      b._larga = false;
+      if (ev.touches.length !== 1) return;
+      x = ev.touches[0].clientX; y = ev.touches[0].clientY;
+      t = setTimeout(() => {
+        t = 0; b._larga = true;
+        if (!eligiendo) modoElegir(true);
+        alternar(sec, i, true); pintaSel();
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 480);
+    }, { passive: true });
+    b.addEventListener('touchmove', (ev) => {
+      if (t && (Math.abs(ev.touches[0].clientX - x) > 10 || Math.abs(ev.touches[0].clientY - y) > 10)) fuera();
+    }, { passive: true });
+    b.addEventListener('touchend', fuera);
+    b.addEventListener('touchcancel', fuera);
+    b.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  }
+  async function bajarSeleccion() {
+    const lista = [...sel.values()].sort((p, q) =>
+      indice.secciones.indexOf(p.sec) - indice.secciones.indexOf(q.sec) || p.i - q.i);
+    if (!lista.length) return;
+    const boton = $('#s-bajar');
+    let bien;
+    if (lista.length === 1) {
+      const e = lista[0].sec.elementos[lista[0].i];
+      bien = await conBoton(boton, async () => { guardar(new Blob([await claro(e.v.f)], { type: 'image/jpeg' }), e.n); });
+    } else {
+      const carpetas = new Set(lista.map((x) => x.sec)).size > 1;
+      const entradas = lista.map((x) => entradaFoto(x.sec, x.sec.elementos[x.i], carpetas));
+      bien = await conBoton(boton, (prog) =>
+        empaquetar(entradas, indice.titulo.toLowerCase() + '-seleccion-' + lista.length + '-fotos.zip', prog));
+    }
+    if (bien) modoElegir(false);
   }
 
   // ------------------------------------------------------------ vídeo
@@ -347,6 +534,7 @@
   async function abrirCine(v, c) {
     const video = $('#c-video'), carga = $('#c-carga'), bBajar = $('#c-bajar');
     cine.v = v; cine.c = c;
+    $('#p-video').pause();
     $('#c-titulo').textContent = v.t + ' · ' + c.et;
     $('#cine').hidden = false;
     document.documentElement.classList.add('fijo');
@@ -392,11 +580,57 @@
     video.pause(); video.removeAttribute('src'); video.load();
     $('#cine').hidden = true;
     cine.v = cine.c = null;
+    if (!$('#portada').hidden && $('#p-video').src) $('#p-video').play().catch(() => {});
     document.documentElement.classList.remove('fijo');
   }
   function bajarVideo() {
     const g = videos.get(cine.v.n + '|' + cine.c.alto);
     if (g) guardar(g.url, cine.v.n + '-' + cine.c.alto + 'p.mp4');
+  }
+
+  // ------------------------------------------------------------ vídeo de portada
+  // Se reproduce solo y en silencio; botón de sonido y de pantalla completa.
+  async function trozosABlob(c, senal) {
+    const partes = new Array(c.trozos.length);
+    let sig = 0;
+    const obrero = async () => { while (sig < partes.length) { const k = sig++; partes[k] = await claro(c.trozos[k], senal); } };
+    await Promise.all([obrero(), obrero(), obrero()]);
+    return new Blob(partes, { type: 'video/mp4' });
+  }
+  function ponSonido(si) {
+    const v = $('#p-video');
+    v.muted = !si;
+    if (si) { v.currentTime = 0; v.play().catch(() => {}); }
+    $('#p-sonido').textContent = si ? 'Quitar sonido' : 'Activar sonido';
+    $('#p-sonido').setAttribute('aria-pressed', String(si));
+  }
+  async function pintarPortada() {
+    const po = indice.portada, caja = $('#portada'), v = $('#p-video');
+    if (!po || !po.calidades.length) { caja.hidden = true; return; }
+    caja.hidden = false;
+    urlDe(po.cartel).then((u) => { $('#p-cartel').src = u; v.poster = u; }).catch(() => {});
+    const estrecha = Math.min(screen.width, screen.height) < 700;
+    const c = estrecha ? po.calidades[0] : po.calidades[po.calidades.length - 1];
+    try {
+      const blob = await trozosABlob(c);
+      v.muted = true; v.loop = true;
+      v.src = URL.createObjectURL(blob);
+      v.addEventListener('playing', () => { caja.classList.add('lista'); }, { once: true });
+      await v.play().catch(() => { caja.classList.add('lista'); v.controls = true; });
+      $('#p-botones').hidden = false;
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver((en) => {
+          if (document.fullscreenElement === v) return;
+          if (en[0].isIntersecting) { if (v.paused && $('#cine').hidden) v.play().catch(() => {}); } else v.pause();
+        }, { threshold: 0.15 }).observe(caja);
+      }
+    } catch (e) { /* se queda el cartel */ }
+  }
+  function portadaCompleta() {
+    const v = $('#p-video');
+    ponSonido(true);
+    if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+    else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
   }
 
   // ------------------------------------------------------------ arranque
@@ -415,16 +649,31 @@
   $('#c-cerrar').addEventListener('click', () => history.back());
   $('#c-bajar').addEventListener('click', bajarVideo);
   gestos();
+  $('#b-todo').addEventListener('click', abrirHoja);
+  $('#p-sonido').addEventListener('click', () => ponSonido($('#p-video').muted));
+  $('#p-completa').addEventListener('click', portadaCompleta);
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(ev, () => { $('#p-video').controls = !!(document.fullscreenElement || document.webkitFullscreenElement); });
+  }
+  $('#p-video').addEventListener('webkitendfullscreen', () => { $('#p-video').play().catch(() => {}); });
+  $('#b-elegir').addEventListener('click', () => modoElegir(!eligiendo));
+  $('#h-vid').addEventListener('change', pintarHoja);
+  $('#h-cerrar').addEventListener('click', () => history.back());
+  $('#hoja').addEventListener('click', (ev) => { if (ev.target === $('#hoja')) history.back(); });
+  $('#s-bajar').addEventListener('click', bajarSeleccion);
+  $('#s-cancelar').addEventListener('click', () => modoElegir(false));
   window.addEventListener('popstate', () => {
     if (visor.abierto) cerrarVisor();
     if (!$('#cine').hidden) cerrarCine();
+    if (!$('#hoja').hidden) cerrarHoja();
   });
   document.addEventListener('keydown', (ev) => {
     if (visor.abierto) {
       if (ev.key === 'ArrowRight') mostrar(visor.i + 1);
       else if (ev.key === 'ArrowLeft') mostrar(visor.i - 1);
       else if (ev.key === 'Escape') history.back();
-    } else if (!$('#cine').hidden && ev.key === 'Escape') history.back();
+    } else if ((!$('#cine').hidden || !$('#hoja').hidden) && ev.key === 'Escape') history.back();
+    else if (eligiendo && ev.key === 'Escape') modoElegir(false);
   });
   entrarRecordado();
 })();
